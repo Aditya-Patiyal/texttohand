@@ -20,7 +20,16 @@ An internet connection is needed on first load to fetch the Google Fonts (Caveat
 index.html      page shell + controls markup
 css/style.css   layout, theme (light/dark), swatch/paper styling
 js/app.js       state, canvas layout engine, rendering, export, drafts
+tests/          automated checks that drive the real page in headless Chrome
 ```
+
+## Tests
+
+```bash
+node --test tests/
+```
+
+Needs Node 22+ and Google Chrome or Chromium (set `CHROME_PATH` if it is not found; without a browser the tests are skipped). No npm install: the tests serve the folder themselves and talk to Chrome over the DevTools protocol. They cover page counts (empty, one sentence, 400 sentences = 15 pages), A4/Letter page sizes, one PDF page per canvas (with the download stubbed), and long words wrapping inside the margin.
 
 ## Notable implementation choices
 
