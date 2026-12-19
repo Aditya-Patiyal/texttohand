@@ -41,5 +41,5 @@ Needs Node 22+ and Google Chrome or Chromium (set `CHROME_PATH` if it is not fou
 
 ## Known limitations
 
-- A single very long unbroken word wider than the content area is not hyphen-broken (rare in normal use).
+- A single very long unbroken word wider than the content area is broken across lines at the margin, without a hyphen.
 - Multi-page PNG export triggers one browser download per page in sequence; some browsers may prompt to allow multiple downloads.
