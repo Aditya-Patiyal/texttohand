@@ -146,6 +146,19 @@ select{
   .swatch-grid{grid-template-columns:repeat(3,1fr);}
 }
 
+/* Phones and touch screens: 44px tap targets and no text under 12px. */
+@media (max-width: 900px), (pointer: coarse){
+  .icon-btn{width:44px;height:44px;}
+  .ink-swatch,.ov-ink-swatch{width:44px;height:44px;}
+  #inkColorPicker,#ovInkColorPicker{width:44px;height:44px;}
+  input[type="range"]{height:44px;}
+  select{min-height:44px;}
+  .primary-btn,.secondary-btn{min-height:44px;}
+  .checks label,.override-field > label{min-height:44px;margin-bottom:0;}
+  .hint{font-size:12px;}
+  .font-swatch .label{font-size:12px;}
+}
+
 @media print{
   .topbar,.controls,.preview-toolbar{display:none !important;}
   .preview-wrap{padding:0;overflow:visible;}
