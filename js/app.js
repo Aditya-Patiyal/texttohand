@@ -365,6 +365,27 @@ function buildLines(fontSizePx, family, contentWidth, weight) {
         return { ch, w: widthOf(ch, srcIndex), srcIndex };
       });
       const wordWidth = chars.reduce((s, c) => s + c.w, 0);
+      if (wordWidth > wrapWidth) {
+        // A word wider than the whole line (a long URL, "xxxx..."): start it on
+        // a fresh line and break it by characters so it never runs off the page.
+        if (currentLine.length > 0) {
+          lines.push(currentLine);
+          currentLine = [];
+          currentWidth = 0;
+        }
+        chars.forEach(c => {
+          if (currentWidth + c.w > wrapWidth && currentLine.length > 0) {
+            lines.push(currentLine);
+            currentLine = [];
+            currentWidth = 0;
+          }
+          currentLine.push(c);
+          currentWidth += c.w;
+        });
+        localCursor += word.length;
+        if (wi < words.length - 1) localCursor += 1;
+        return;
+      }
       const needsSpace = currentLine.length > 0;
       const projected = currentWidth + (needsSpace ? spaceWidth : 0) + wordWidth;
       if (projected > wrapWidth && currentLine.length > 0) {
