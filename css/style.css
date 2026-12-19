@@ -40,6 +40,7 @@ body{
 }
 .brand{display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;}
 .brand-mark{font-size:18px;}
+h1.brand-name{margin:0;font-size:inherit;font-weight:inherit;}
 .icon-btn{
   background:transparent;border:1px solid var(--border);border-radius:8px;
   width:34px;height:34px;cursor:pointer;font-size:16px;color:var(--text);
