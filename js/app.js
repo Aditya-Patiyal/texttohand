@@ -127,6 +127,23 @@ const el = {
 
 function fontById(id) { return FONT_DEFS.find(f => f.id === id) || FONT_DEFS[0]; }
 
+// Fonts are fetched from Google Fonts one family at a time, when first needed
+// (the default, the selected font, fonts used in selection styles, and a
+// swatch's font once it scrolls into view), instead of all 25 on page load.
+const fontRequests = new Map();
+function ensureFont(f) {
+  if (fontRequests.has(f.family)) return fontRequests.get(f.family);
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = `https://fonts.googleapis.com/css2?family=${f.family.replace(/ /g, "+")}:wght@${f.weight || 400}&display=swap`;
+  const loaded = new Promise(resolve => { link.onload = link.onerror = resolve; })
+    .then(() => document.fonts.load(`${f.weight || 400} 16px "${f.family}"`))
+    .catch(() => {});
+  document.head.appendChild(link);
+  fontRequests.set(f.family, loaded);
+  return loaded;
+}
+
 function buildSwatches() {
   el.fontSwatches.innerHTML = "";
   FONT_DEFS.forEach(f => {
@@ -139,11 +156,20 @@ function buildSwatches() {
       state.fontId = f.id;
       refreshSwatchActive();
       saveAutosave();
-      render();
+      ensureFont(f).then(render);
     });
     el.fontSwatches.appendChild(btn);
+    swatchObserver ? swatchObserver.observe(btn) : ensureFont(f);
   });
 }
+// Load a swatch's font for its "Ag" preview only once the swatch is on screen.
+const swatchObserver = "IntersectionObserver" in window
+  ? new IntersectionObserver(entries => entries.forEach(e => {
+      if (!e.isIntersecting) return;
+      swatchObserver.unobserve(e.target);
+      ensureFont(fontById(e.target.dataset.id));
+    }), { rootMargin: "200px" })
+  : null;
 function refreshSwatchActive() {
   el.fontSwatches.querySelectorAll(".font-swatch").forEach(b => {
     b.classList.toggle("active", b.dataset.id === state.fontId);
@@ -365,6 +391,27 @@ function buildLines(fontSizePx, family, contentWidth, weight) {
         return { ch, w: widthOf(ch, srcIndex), srcIndex };
       });
       const wordWidth = chars.reduce((s, c) => s + c.w, 0);
+      if (wordWidth > wrapWidth) {
+        // A word wider than the whole line (a long URL, "xxxx..."): start it on
+        // a fresh line and break it by characters so it never runs off the page.
+        if (currentLine.length > 0) {
+          lines.push(currentLine);
+          currentLine = [];
+          currentWidth = 0;
+        }
+        chars.forEach(c => {
+          if (currentWidth + c.w > wrapWidth && currentLine.length > 0) {
+            lines.push(currentLine);
+            currentLine = [];
+            currentWidth = 0;
+          }
+          currentLine.push(c);
+          currentWidth += c.w;
+        });
+        localCursor += word.length;
+        if (wi < words.length - 1) localCursor += 1;
+        return;
+      }
       const needsSpace = currentLine.length > 0;
       const projected = currentWidth + (needsSpace ? spaceWidth : 0) + wordWidth;
       if (projected > wrapWidth && currentLine.length > 0) {
@@ -828,7 +875,8 @@ el.applySelectionBtn.addEventListener("click", () => {
   if (Object.keys(patch).length === 0) return;
   applyOverride(start, end, patch);
   saveAutosave();
-  render();
+  if (patch.fontId) ensureFont(fontById(patch.fontId)).then(render);
+  else render();
 });
 
 el.clearSelectionBtn.addEventListener("click", () => {
@@ -994,8 +1042,9 @@ function init() {
 
   applyStateToControls();
 
-  Promise.all(FONT_DEFS.map(f => document.fonts.load(`${f.weight || 400} 16px "${f.family}"`).catch(() => {})))
-    .finally(render);
+  const needed = new Set([FONT_DEFS[0], fontById(state.fontId)]);
+  state.overrides.forEach(o => { if (o.fontId) needed.add(fontById(o.fontId)); });
+  Promise.all([...needed].map(ensureFont)).finally(render);
 
   document.fonts.addEventListener("loadingdone", () => render());
 }
