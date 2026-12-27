@@ -68,6 +68,8 @@
 
       <section class="panel">
         <h3>Handwriting style</h3>
+        <button id="myHandwritingBtn" class="primary-btn" type="button">✏️ Create my handwriting</button>
+        <div class="hint my-handwriting-hint">Write your own letters and use them here. They stay on this device.</div>
         <div id="fontSwatches" class="swatch-grid"></div>
       </section>
 
@@ -157,7 +159,52 @@
   </div>
 </div>
 
+<dialog id="letterPad" class="letter-pad" aria-labelledby="padTitle">
+  <div class="pad-inner">
+    <header class="pad-header">
+      <div>
+        <h2 id="padTitle">My handwriting</h2>
+        <div id="padProgress" class="hint"></div>
+      </div>
+      <button id="padCloseBtn" class="primary-btn" type="button">Done</button>
+    </header>
+
+    <div id="padStrip" class="pad-strip" role="group" aria-label="Characters"></div>
+
+    <p class="pad-instruction">Write <strong id="padCurrent"></strong> your own way. Don't trace it: the faint letter only shows the size.</p>
+    <canvas id="padCanvas" class="pad-canvas" role="img" aria-label="Writing area"></canvas>
+
+    <div class="pad-row">
+      <button id="padUndoBtn" class="secondary-btn" type="button">Undo</button>
+      <button id="padClearBtn" class="secondary-btn" type="button">Clear</button>
+      <button id="padBackBtn" class="secondary-btn" type="button">Back</button>
+      <button id="padNextBtn" class="primary-btn" type="button">Skip</button>
+    </div>
+    <div class="pad-row pad-versions-row">
+      <div id="padVersions" class="pad-versions"></div>
+      <button id="padAddVersionBtn" class="secondary-btn" type="button">+ Add another version</button>
+    </div>
+    <div class="hint">Optional: with 2 or 3 versions of a letter, repeated letters don't look identical.</div>
+
+    <canvas id="padPreview" class="pad-preview" role="img" aria-label="Sample sentence in your handwriting"></canvas>
+    <div id="padStatus" class="pad-status" role="status"></div>
+
+    <div class="field">
+      <label for="padFallbackSelect">Font for characters you haven't written</label>
+      <select id="padFallbackSelect"></select>
+    </div>
+    <div class="pad-row">
+      <button id="padExportBtn" class="secondary-btn" type="button">Download backup</button>
+      <button id="padImportBtn" class="secondary-btn" type="button">Import backup</button>
+      <button id="padDeleteAllBtn" class="secondary-btn" type="button">Delete all</button>
+    </div>
+    <input id="padImportFile" type="file" accept=".json,application/json" aria-label="Handwriting backup file" hidden>
+  </div>
+</dialog>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" integrity="sha512-qZvrmS2ekKPF2mSznTQsxqPgnpkI4DNTlrdUmTzrDgektczlKNRRhy5X5AAOnx5S09ydFYWWNSfcEqDTTHgtNA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="js/handwriting.js"></script>
+<script src="js/letterpad.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

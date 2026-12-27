@@ -89,6 +89,7 @@ function saveAutosave() {
 const el = {
   textInput: document.getElementById("textInput"),
   fontSwatches: document.getElementById("fontSwatches"),
+  myHandwritingBtn: document.getElementById("myHandwritingBtn"),
   inkColorPicker: document.getElementById("inkColorPicker"),
   fontSizeRange: document.getElementById("fontSizeRange"),
   fontSizeVal: document.getElementById("fontSizeVal"),
@@ -125,7 +126,20 @@ const el = {
 
 // ---------- font helpers ----------
 
-function fontById(id) { return FONT_DEFS.find(f => f.id === id) || FONT_DEFS[0]; }
+// "My handwriting" (js/handwriting.js) is offered next to the fonts. It carries the
+// family of its fallback font, which draws any character the user has not written.
+const MINE_ID = "mine";
+const HW = window.Handwriting;
+
+function fontById(id) {
+  if (id === MINE_ID && HW.hasAny()) {
+    const { family, weight } = fallbackFont();
+    return { id: MINE_ID, label: "My handwriting", family, weight, custom: true };
+  }
+  return FONT_DEFS.find(f => f.id === id) || FONT_DEFS[0];
+}
+function fallbackFont() { return FONT_DEFS.find(f => f.id === HW.fallbackFontId) || FONT_DEFS[0]; }
+function fontChoices() { return HW.hasAny() ? [fontById(MINE_ID), ...FONT_DEFS] : FONT_DEFS; }
 
 // Fonts are fetched from Google Fonts one family at a time, when first needed
 // (the default, the selected font, fonts used in selection styles, and a
@@ -146,12 +160,15 @@ function ensureFont(f) {
 
 function buildSwatches() {
   el.fontSwatches.innerHTML = "";
-  FONT_DEFS.forEach(f => {
+  fontChoices().forEach(f => {
     const btn = document.createElement("button");
     btn.type = "button";
-    btn.className = "font-swatch" + (f.id === state.fontId ? " active" : "");
+    btn.className = "font-swatch" + (f.id === fontById(state.fontId).id ? " active" : "");
     btn.dataset.id = f.id;
-    btn.innerHTML = `<span class="preview" style="font-family:'${f.family}',cursive;font-weight:${f.weight}">Ag</span><span class="label">${f.label}</span>`;
+    btn.innerHTML = (f.custom
+      ? `<span class="preview">${HW.previewSvg()}</span>`
+      : `<span class="preview" style="font-family:'${f.family}',cursive;font-weight:${f.weight}">Ag</span>`)
+      + `<span class="label">${f.label}</span>`;
     btn.addEventListener("click", () => {
       state.fontId = f.id;
       refreshSwatchActive();
@@ -170,9 +187,14 @@ const swatchObserver = "IntersectionObserver" in window
       ensureFont(fontById(e.target.dataset.id));
     }), { rootMargin: "200px" })
   : null;
+function buildFontSelect() {
+  const selected = el.ovFontSelect.value;
+  el.ovFontSelect.innerHTML = fontChoices().map(f => `<option value="${f.id}">${f.label}</option>`).join("");
+  if (fontChoices().some(f => f.id === selected)) el.ovFontSelect.value = selected;
+}
 function refreshSwatchActive() {
   el.fontSwatches.querySelectorAll(".font-swatch").forEach(b => {
-    b.classList.toggle("active", b.dataset.id === state.fontId);
+    b.classList.toggle("active", b.dataset.id === fontById(state.fontId).id);
   });
 }
 
@@ -356,10 +378,11 @@ function fontStr(sizePx, family, weight) {
   return `${weight || 400} ${sizePx}px "${family}", cursive`;
 }
 
-function buildLines(fontSizePx, family, contentWidth, weight) {
-  const defaultFontStr = fontStr(fontSizePx, family, weight);
+function buildLines(fontSizePx, font, contentWidth) {
+  const defaultFontStr = fontStr(fontSizePx, font.family, font.weight);
   measureCtx.font = defaultFontStr;
-  const spaceWidth = measureCtx.measureText(" ").width;
+  const spaceWidth = font.custom ? HW.SPACE_WIDTH * fontSizePx : measureCtx.measureText(" ").width;
+  const pickGlyph = HW.createPicker(state.seed, rnd);
   const paragraphs = state.text.replace(/\r\n/g, "\n").split("\n");
   const lines = [];
   const wrapWidth = contentWidth - 4; // small buffer so per-char spacing jitter never visibly overflows
@@ -368,13 +391,16 @@ function buildLines(fontSizePx, family, contentWidth, weight) {
   // measureCtx.font is a CSS shorthand string, expensive to reparse every call;
   // only reassign it when the effective font for a character actually differs.
   let measureFontSet = defaultFontStr;
-  function widthOf(ch, srcIndex) {
+  // Returns the character's width, plus its drawn glyph if it is in the user's handwriting.
+  function measureChar(ch, srcIndex) {
+    const eff = hasOverrides ? effectiveFontFor(srcIndex) : font;
+    const glyph = eff.custom ? pickGlyph(ch) : null;
+    if (glyph) return { w: glyph.w * fontSizePx, glyph };
     if (hasOverrides) {
-      const eff = effectiveFontFor(srcIndex);
       const s = fontStr(fontSizePx, eff.family, eff.weight);
       if (s !== measureFontSet) { measureCtx.font = s; measureFontSet = s; }
     }
-    return measureCtx.measureText(ch).width;
+    return { w: measureCtx.measureText(ch).width, glyph };
   }
 
   let paraOffset = 0;
@@ -388,7 +414,7 @@ function buildLines(fontSizePx, family, contentWidth, weight) {
       const wordStart = localCursor;
       const chars = [...word].map((ch, ci) => {
         const srcIndex = paraOffset + wordStart + ci;
-        return { ch, w: widthOf(ch, srcIndex), srcIndex };
+        return { ch, ...measureChar(ch, srcIndex), srcIndex };
       });
       const wordWidth = chars.reduce((s, c) => s + c.w, 0);
       if (wordWidth > wrapWidth) {
@@ -574,6 +600,28 @@ function drawBackground(ctx, w, h, opts) {
 
 let currentPagesMeta = []; // { canvas } for export
 
+// Draws one laid-out character at the context's origin, either from the user's own
+// strokes or as text in the font already set on the context.
+function drawChar(ctx, c, sizePx, inkColor, boldness) {
+  if (c.glyph) {
+    HW.draw(ctx, c.glyph, sizePx, inkColor, { boldness, pressure: state.pressure });
+    return;
+  }
+  ctx.fillStyle = inkColor;
+  ctx.fillText(c.ch, 0, 0);
+  if (boldness > 0) {
+    // extra stroke on top of the fill fattens the glyph outline, simulating a bolder pen
+    // without needing a separate bold font weight (most of these fonts are single-weight).
+    // Kept crisp (round joins, no feathering) so it reads as a solid gel/ballpoint
+    // line rather than a marker.
+    ctx.lineWidth = boldness * sizePx * 0.02;
+    ctx.strokeStyle = inkColor;
+    ctx.lineJoin = "round";
+    ctx.miterLimit = 2;
+    ctx.strokeText(c.ch, 0, 0);
+  }
+}
+
 function drawCorrection(ctx, wordChars, xStart, xEnd, y, fontSizePx, lineHeightPx, baseHsl, family, weight) {
   // simulates a hand-written self-correction: strike the word, cap it with a caret,
   // and squeeze the same word back in smaller just above — never changes the text
@@ -625,13 +673,12 @@ function drawCorrection(ctx, wordChars, xStart, xEnd, y, fontSizePx, lineHeightP
     const gi = c.gi;
     const rot = (rnd(gi, state.seed, 20) - 0.5) * 2 * (2.5 * Math.PI / 180);
     const jy = (rnd(gi, state.seed, 21) - 0.5) * 2 * (smallSize * 0.05);
-    const w = ctx.measureText(c.ch).width;
+    const w = c.glyph ? c.glyph.w * smallSize : ctx.measureText(c.ch).width;
     ctx.save();
     ctx.translate(sx, smallY + jy);
     ctx.rotate(rot);
     ctx.globalAlpha = 0.9;
-    ctx.fillStyle = inkColor;
-    ctx.fillText(c.ch, 0, 0);
+    drawChar(ctx, c, smallSize, inkColor, 0);
     ctx.restore();
     sx += w * 0.97;
   });
@@ -651,7 +698,7 @@ function render() {
   const contentHeight = canvasH - marginPx.top - marginPx.bottom;
   const linesPerPage = Math.max(1, Math.floor(contentHeight / lineHeightPx));
 
-  const lines = buildLines(fontSizePx, font.family, contentWidth, font.weight);
+  const lines = buildLines(fontSizePx, font, contentWidth);
   const pages = paginate(lines, linesPerPage);
 
   syncCanvasCount(pages.length, canvasW, canvasH);
@@ -722,19 +769,7 @@ function render() {
         ctx.rotate(rot);
         if (pressureScale !== 1) ctx.scale(pressureScale, pressureScale);
         ctx.globalAlpha = alpha;
-        ctx.fillStyle = inkColor;
-        ctx.fillText(c.ch, 0, 0);
-        if (effBoldness > 0) {
-          // extra stroke on top of the fill fattens the glyph outline, simulating a bolder pen
-          // without needing a separate bold font weight (custom-uploaded fonts are single-weight).
-          // Kept crisp (round joins, no feathering) so it reads as a solid gel/ballpoint
-          // line rather than a marker.
-          ctx.lineWidth = effBoldness * fontSizePx * 0.02;
-          ctx.strokeStyle = inkColor;
-          ctx.lineJoin = "round";
-          ctx.miterLimit = 2;
-          ctx.strokeText(c.ch, 0, 0);
-        }
+        drawChar(ctx, c, fontSizePx, inkColor, effBoldness);
         ctx.restore();
 
         x += c.w + spacingJitter;
@@ -956,6 +991,30 @@ el.shuffleBtn.addEventListener("click", () => {
   render();
 });
 
+// ---------- my handwriting ----------
+
+function refreshHandwritingButton() {
+  el.myHandwritingBtn.textContent = HW.hasAny() ? "✏️ Edit my handwriting" : "✏️ Create my handwriting";
+}
+
+el.myHandwritingBtn.addEventListener("click", () => {
+  window.LetterPad.open({
+    fonts: FONT_DEFS,
+    ensureFont,
+    fallbackFont,
+    onClose(changed) {
+      if (!changed) return;
+      if (HW.hasAny()) state.fontId = MINE_ID;
+      else if (state.fontId === MINE_ID) state.fontId = defaultState.fontId;
+      buildSwatches();
+      buildFontSelect();
+      refreshHandwritingButton();
+      saveAutosave();
+      ensureFont(fontById(state.fontId)).then(render);
+    },
+  });
+});
+
 // ---------- theme ----------
 
 function applyTheme(theme) {
@@ -1032,7 +1091,8 @@ function applyStateToControls() {
   el.pressureCheckbox.checked = state.pressure;
   el.correctionsCheckbox.checked = state.corrections;
 
-  el.ovFontSelect.innerHTML = FONT_DEFS.map(f => `<option value="${f.id}">${f.label}</option>`).join("");
+  buildFontSelect();
+  refreshHandwritingButton();
   updateSelectionUI();
 }
 

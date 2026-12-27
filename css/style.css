@@ -146,6 +146,40 @@ select{
   .swatch-grid{grid-template-columns:repeat(3,1fr);}
 }
 
+/* My handwriting: full-screen writing page */
+.my-handwriting-hint{margin-bottom:10px;}
+.font-swatch .preview svg{display:block;max-width:100%;}
+.letter-pad{
+  width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;
+  margin:0;padding:0;border:none;background:var(--bg);color:var(--text);
+}
+.pad-inner{max-width:560px;margin:0 auto;padding:14px 16px 24px;}
+.pad-header{display:flex;align-items:center;justify-content:space-between;gap:12px;}
+.pad-header h2{margin:0;font-size:16px;}
+.pad-header .hint{margin-top:2px;}
+.pad-header .primary-btn{width:auto;padding:9px 20px;}
+.pad-strip{position:relative;display:flex;gap:6px;overflow-x:auto;padding:12px 2px;}
+.pad-char,.pad-version{
+  flex:0 0 auto;min-width:36px;height:36px;padding:0 6px;border-radius:8px;
+  border:1.5px solid var(--border);background:var(--panel);color:var(--muted);font-size:15px;cursor:pointer;
+}
+.pad-char.done{color:var(--text);font-weight:600;background:color-mix(in srgb, var(--accent) 18%, var(--panel));}
+.pad-char.active,.pad-version.active{border-color:var(--accent);color:var(--text);}
+.pad-instruction{margin:2px 0 10px;text-align:center;font-size:13px;}
+.pad-instruction strong{font-size:17px;}
+.pad-canvas{
+  display:block;margin:0 auto;width:min(100%, 50vh);aspect-ratio:1;
+  background:var(--panel);border:1px solid var(--border);border-radius:12px;
+  cursor:crosshair;touch-action:none;user-select:none;-webkit-user-select:none;
+}
+.pad-row{display:flex;gap:8px;margin-top:10px;}
+.pad-row .secondary-btn{margin-top:0;}
+.pad-row button:disabled{opacity:.45;cursor:not-allowed;}
+.pad-versions{display:flex;gap:6px;}
+.pad-versions:empty{display:none;}
+.pad-preview{display:block;width:100%;height:52px;margin-top:12px;}
+.pad-status{min-height:18px;margin:4px 0 8px;font-size:12px;font-weight:600;}
+
 /* Phones and touch screens: 44px tap targets and no text under 12px. */
 @media (max-width: 900px), (pointer: coarse){
   .icon-btn{width:44px;height:44px;}
@@ -157,10 +191,11 @@ select{
   .checks label,.override-field > label{min-height:44px;margin-bottom:0;}
   .hint{font-size:12px;}
   .font-swatch .label{font-size:12px;}
+  .pad-char,.pad-version{min-width:44px;height:44px;}
 }
 
 @media print{
-  .topbar,.controls,.preview-toolbar{display:none !important;}
+  .topbar,.controls,.preview-toolbar,.letter-pad{display:none !important;}
   .preview-wrap{padding:0;overflow:visible;}
   .pages{gap:0;}
   .page-shadow{box-shadow:none;border-radius:0;max-width:none;page-break-after:always;}
