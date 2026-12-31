@@ -38,22 +38,41 @@ export function serve() {
 
 export async function launch(chromePath) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'tth-chrome-'));
-  const port = 9400 + Math.floor(Math.random() * 400);
-  const proc = spawn(chromePath, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
+  const proc = spawn(chromePath, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check', '--window-size=1280,900', 'about:blank'], { stdio: 'ignore' });
   let targets = [];
   for (let i = 0; i < 75 && !targets.length; i++) {
-    try { targets = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter((t) => t.type === 'page'); } catch {}
+    try {
+      // Chrome picks a free port and writes it here, so parallel test files never clash.
+      const port = fs.readFileSync(path.join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0];
+      targets = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter((t) => t.type === 'page');
+    } catch {}
     if (!targets.length) await sleep(200);
   }
   const ws = new WebSocket(targets[0].webSocketDebuggerUrl);
   await new Promise((r) => (ws.onopen = r));
   let id = 0;
   const pending = new Map();
-  ws.onmessage = (m) => { const msg = JSON.parse(m.data); pending.get(msg.id)?.(msg); pending.delete(msg.id); };
-  const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+  ws.onmessage = (m) => { const msg = JSON.parse(m.data); pending.get(msg.id)?.resolve(msg); pending.delete(msg.id); };
+  // If Chrome goes away, fail the waiting calls instead of hanging the test run.
+  let closed = false;
+  ws.onclose = () => { closed = true; for (const { reject } of pending.values()) reject(new Error('Chrome closed unexpectedly')); pending.clear(); };
+  const send = (method, params = {}) => new Promise((resolve, reject) => {
+    if (closed) return reject(new Error('Chrome closed unexpectedly'));
+    const i = ++id;
+    pending.set(i, { resolve, reject });
+    ws.send(JSON.stringify({ id: i, method, params }));
+  });
   await send('Page.enable');
   return {
     sleep,
+    send,
+    /** Draws one stroke with real pointer input through [x, y] points in page pixels. */
+    async stroke(points, { pointerType = 'mouse', force } = {}) {
+      const at = ([x, y], type) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, pointerType, ...(force === undefined ? {} : { force: force(x, y) }) });
+      await at(points[0], 'mousePressed');
+      for (const p of points.slice(1)) await at(p, 'mouseMoved');
+      await at(points.at(-1), 'mouseReleased');
+    },
     async goto(url) { await send('Page.navigate', { url }); await sleep(1500); await this.eval('document.fonts.ready'); },
     async eval(expression) {
       const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
